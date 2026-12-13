@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Platform,
   Pressable,
   Text,
   TextInput,
@@ -40,6 +41,8 @@ export function Input({
   error,
   containerStyle,
   style,
+  onFocus,
+  onBlur,
   ...rest
 }: InputProps) {
   const [focused, setFocused] = useState(false);
@@ -51,9 +54,10 @@ export function Input({
       <View
         style={[
           panelBorder,
-          focused ? hardShadowSm : noShadow,
+          /* Avoid toggling native elevation dynamically on Android during focus */
+          Platform.OS === 'android' ? noShadow : focused ? hardShadowSm : noShadow,
           {
-            backgroundColor: colors.panel,
+            backgroundColor: focused ? colors.panel : colors.paper,
             flexDirection: 'row',
             alignItems: 'center',
             paddingHorizontal: 12,
@@ -62,10 +66,15 @@ export function Input({
           },
         ]}>
         {icon ? <Icon name={icon} size={18} color={focused ? colors.ink : colors.inkSoft} /> : null}
+        {/* `rest` spreads FIRST so callers can never clobber the composed
+            focus handlers or password masking below. */}
         <TextInput
+          importantForAutofill="no"
+          {...rest}
           style={[
             {
               flex: 1,
+              minWidth: 0,
               fontFamily: fonts.regular,
               fontSize: 14,
               color: colors.ink,
@@ -78,13 +87,12 @@ export function Input({
           secureTextEntry={hidden}
           onFocus={(e) => {
             setFocused(true);
-            rest.onFocus?.(e);
+            onFocus?.(e);
           }}
           onBlur={(e) => {
             setFocused(false);
-            rest.onBlur?.(e);
+            onBlur?.(e);
           }}
-          {...rest}
         />
         {secure ? (
           <Pressable

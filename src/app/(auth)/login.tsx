@@ -82,7 +82,7 @@ export default function LoginScreen() {
             value={password}
             onChangeText={setPassword}
             secure
-            autoComplete="password"
+            autoComplete="current-password"
             textContentType="password"
             containerStyle={{ marginTop: 16 }}
             error={error}

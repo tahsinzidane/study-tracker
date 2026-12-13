@@ -31,6 +31,7 @@ export function HalftoneView({
     <View
       accessibilityElementsHidden
       importantForAccessibility="no"
+      pointerEvents="none"
       style={[{ flexDirection: 'row', flexWrap: 'wrap', width: cols * (dotSize + gap), opacity }, style]}>
       {dots.map((i) => (
         <View
