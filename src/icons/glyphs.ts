@@ -9,8 +9,15 @@ export const glyphs = {
   'home-5-line': 'EE1F',
   'home-5-fill': 'EE1E',
   'list-check-2': 'EEB9',
+  'checkbox-line': 'EB85',
+  'checkbox-fill': 'EB82',
   'focus-3-line': 'ED4C',
   'focus-3-fill': 'ED4B',
+  // Lobby — classroom / group-study tab (Block 3)
+  'group-2-line': 'EDE1',
+  'group-2-fill': 'EDE0',
+  'presentation-line': 'F350',
+  'presentation-fill': 'F34F',
   // Header / overflow menu
   'more-2-fill': 'EF76',
   'more-2-line': 'EF77',
@@ -40,6 +47,7 @@ export const glyphs = {
   // Content
   'book-line': 'EAD7',
   'time-line': 'F20F',
+  'time-fill': 'F20E',
   'calendar-line': 'EB27',
   'trophy-line': 'F22F',
   'notification-3-line': 'EF94',
@@ -48,6 +56,8 @@ export const glyphs = {
   'sparkling-line': 'F36D',
   'play-line': 'F00B',
   'pause-line': 'EFD8',
+  'fullscreen-line': 'ED9C',
+  'fullscreen-exit-line': 'ED9A',
   'user-smile-line': 'F274',
 } as const;
 

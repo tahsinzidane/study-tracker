@@ -58,7 +58,7 @@ export default function LoginScreen() {
             opacity={0.16}
             style={{ position: 'absolute', top: -10, right: 0 }}
           />
-          <Text style={typography.caption}>STUDY TRACKER</Text>
+          <Text style={typography.caption}>NERD</Text>
           <Text style={[typography.title, { marginTop: 4 }]}>WELCOME{'\n'}BACK</Text>
           <View style={{ width: 96, height: 3, backgroundColor: colors.ink, marginTop: 12 }} />
         </View>

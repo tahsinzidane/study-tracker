@@ -27,7 +27,7 @@ export default function LobbyScreen() {
                 justifyContent: 'center',
                 backgroundColor: colors.paper,
               }}>
-              <Icon name="focus-3-line" size={34} />
+              <Icon name="group-2-line" size={34} />
             </View>
             <Text style={[typography.body, { textAlign: 'center' }]}>
               Study rooms are coming soon.{'\n'}Pull up a chair and stay focused.

@@ -75,7 +75,7 @@ export default function SignUpScreen() {
             opacity={0.16}
             style={{ position: 'absolute', top: -10, right: 0 }}
           />
-          <Text style={typography.caption}>STUDY TRACKER</Text>
+          <Text style={typography.caption}>NERD</Text>
           <Text style={[typography.title, { marginTop: 4 }]}>JOIN THE{'\n'}STUDY CLUB</Text>
           <View style={{ width: 96, height: 3, backgroundColor: colors.ink, marginTop: 12 }} />
         </View>

@@ -3,11 +3,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ColorValue } from 'react-native';
 
 import { Icon, type IconName } from '@/icons';
-import { colors, fonts } from '@/theme';
+import { colors } from '@/theme';
 
 function tabIcon(name: IconName, fillName: IconName) {
   return function TabBarIcon({ focused, color }: { focused: boolean; color: ColorValue }) {
-    return <Icon name={focused ? fillName : name} size={22} color={String(color ?? colors.ink)} />;
+    return <Icon name={focused ? fillName : name} size={24} color={String(color ?? colors.ink)} />;
   };
 }
 
@@ -18,6 +18,8 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // Icon-only tab bar (Block 3): labels hidden, `title` kept for accessibility.
+        tabBarShowLabel: false,
         tabBarActiveTintColor: colors.ink,
         tabBarInactiveTintColor: colors.inkFaint,
         tabBarStyle: {
@@ -27,12 +29,6 @@ export default function TabsLayout() {
           height: 58 + insets.bottom,
           paddingTop: 8,
           paddingBottom: insets.bottom,
-        },
-        tabBarLabelStyle: {
-          fontFamily: fonts.bold,
-          fontSize: 10,
-          letterSpacing: 1,
-          textTransform: 'uppercase',
         },
       }}>
       <Tabs.Screen
@@ -46,14 +42,15 @@ export default function TabsLayout() {
         name="todos"
         options={{
           title: 'Todos',
-          tabBarIcon: tabIcon('list-check-2', 'list-check-2'),
+          tabBarIcon: tabIcon('checkbox-line', 'checkbox-fill'),
         }}
       />
       <Tabs.Screen
         name="lobby"
         options={{
           title: 'Lobby',
-          tabBarIcon: tabIcon('focus-3-line', 'focus-3-fill'),
+          // Classroom / group-study icon (Block 3).
+          tabBarIcon: tabIcon('group-2-line', 'group-2-fill'),
         }}
       />
     </Tabs>

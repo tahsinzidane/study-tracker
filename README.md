@@ -1,4 +1,4 @@
-# 📖 Study Tracker
+# 📖 nerd
 
 A manga-styled study companion built with **Expo (SDK 58)**, **Expo Router**, **TypeScript**, and **Supabase**.
 
@@ -75,37 +75,77 @@ src/
 
 ## OTA updates (EAS Update)
 
-Configured in `app.json` (`updates.url`, `runtimeVersion: appVersion` policy, `checkAutomatically: ON_LOAD`) and `eas.json`:
+The EAS project is linked (`extra.eas.projectId` + `owner` in `app.json`, `updates.url` derived from it — this also powers Block 3 push-token registration). Configured in `app.json` (`updates.enabled`, `runtimeVersion: appVersion` policy, `checkAutomatically: NEVER`, `fallbackToCacheTimeout: 0`) and `eas.json`:
 
-| Profile      | Channel      | Use                                   |
-| ------------ | ------------ | ------------------------------------- |
-| development  | development  | Dev client builds                     |
-| preview      | preview      | Internal/QA distribution + OTA tests  |
-| production   | production   | Store releases                        |
+| Profile      | Channel      | Environment  | Use                                   |
+| ------------ | ------------ | ------------ | ------------------------------------- |
+| development  | development  | development  | Dev client builds                     |
+| preview      | preview      | preview      | Internal/QA distribution + OTA tests  |
+| production   | production   | production   | Store releases                        |
 
-First-time setup:
+**Runtime behavior — manual checks, prompt to restart.** With `checkAutomatically: "NEVER"`, `src/lib/updates.ts` checks for updates in the background after startup and on every foreground return (15s/45s timeouts, de-duped + 60s cooldown, never throws, no-ops in dev/on web/when disabled), downloads silently, and the root layout shows a manga "UPDATE READY!" modal once the update is pending. Restarting is the user's choice; dismissing applies the update on next cold start. Offline launches are unaffected — the embedded bundle always runs.
+
+Setup (already done for the project link; env vars may still be needed):
 
 ```bash
 eas login
 eas init                          # links an EAS project and fills in project ID
-#    → also replace REPLACE_WITH_EAS_PROJECT_ID in app.json (eas init usually does this)
+eas update:configure             # writes updates.url + extra.eas.projectId
+eas env:create preview           # then set EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY
+eas env:create production        # (.env is gitignored — cloud builds need these in EAS envs)
 ```
 
 Build and ship an update:
 
 ```bash
-# Build a preview binary (required once — OTA does not run inside Expo Go)
+# Build a preview binary (required once — OTA does not run inside Expo Go,
+# and binaries built before the projectId link can never receive updates)
 eas build --profile preview --platform android
 
-# Publish a JS/assets update to a channel
-eas update --channel preview --message "Block 1 polish"
+# Publish a JS/assets update to a channel (--environment is required on SDK 55+)
+eas update --channel preview --environment preview --message "Block 1 polish"
 ```
 
 App version bumps: bump `version` in `app.json` (and `buildNumber`/`versionCode` are managed remotely via `autoIncrement`) before each store release — the `appVersion` runtime-version policy means binaries only accept updates with a matching version.
 
+### Ongoing OTA workflow (Android preview build)
+
+The preview binary (profile `preview`, channel `preview`, environment `preview`, runtime `1.0.0`) is the OTA target — install it from the EAS build page, then ship JS/TS-only changes with:
+
+```bash
+# Publish a JS/TS, UI, or logic update to devices running the preview binary
+npx eas-cli@latest update --channel preview --environment preview --message "Describe the change"
+
+# Production channel (after a production build is installed on devices)
+npx eas-cli@latest update --channel production --environment production --message "Describe the change"
+```
+
+The app checks for updates in the background on launch and on every foreground return (`checkAutomatically: NEVER` in `app.json`, `src/lib/updates.ts`), then shows the “UPDATE READY!” modal — the user chooses when to restart, and offline launches are unaffected.
+
+**What can ship via OTA** (no rebuild): JS/TS logic and bugfixes, screens/UI/text/theme changes, and image assets referenced from JS. The update must match the installed binary's `runtimeVersion` (`appVersion` policy → `version: "1.0.0"` in `app.json`).
+
+**What requires a new native build** (`npx eas-cli@latest build --platform android --profile preview`, or `production` for store releases): new/upgraded native modules or Expo SDK upgrades, and any `app.json` change that affects the native shell — app name (`expo.name`), launcher/adaptive/splash icons, permissions, plugins, `scheme`, `android.package` / `ios.bundleIdentifier`, or a `version` bump (new runtime). `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` live in the EAS `preview`/`production` environments (set there, not just in local `.env`, which cloud builds don't upload) — after changing them, re-publish an OTA for JS bundles and rebuild for fresh installs.
+
+## Block 3 — Todos, daily routines & reminders
+
+The Todos tab has two top tabs: **Tasks** (persist until done/deleted, tap to toggle, long-press to delete) and **Routine** (recurring daily times like `09:00 AM` Class / `03:00 PM` Private, long-press to delete). The Add button is a pinned FAB, the next upcoming routine is highlighted in highlighter yellow (`#FEF08A`), and routine reminders are hybrid: an exact local DAILY notification per routine on-device (cancellable on delete) plus Supabase sync of `todos` / `daily_routines` / `push_tokens` with an every-minute pg_cron → Edge Function → Expo Push sender as the cross-device backup. Everything is local-first with an AsyncStorage outbox, so the screen works fully offline.
+
+One-time server setup:
+
+```bash
+# 1. Replace <PROJECT_REF> in supabase/migrations/*_block3_*.sql, then apply it
+#    (supabase CLI `supabase db push`, or paste into Dashboard → SQL Editor).
+# 2. Store the cron secret in Dashboard → Vault as `cron_secret`, then deploy:
+supabase secrets set CRON_SECRET=<same-secret>
+supabase functions deploy daily-routine-notifications --no-verify-jwt
+# 3. Push credentials + a development build (remote push does not run in Expo Go):
+eas credentials   # FCM V1 for Android, APNs for iOS
+eas build --profile development
+```
+
+Client push-token registration also needs a linked EAS project (`eas init`, which sets `extra.eas.projectId`); without it, registration no-ops and local reminders still work.
+
 ## Roadmap (later blocks)
 
-- Real study dashboard, session timer, and streak logic
-- Persistent todos with Supabase tables
 - Focus lobby / study rooms
-- Push notifications and app icons/polish
+- App icons/polish
