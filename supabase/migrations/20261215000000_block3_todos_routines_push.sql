@@ -32,6 +32,7 @@ create table if not exists public.daily_routines (
   title text not null check (char_length(btrim(title)) > 0),
   time_of_day time not null,
   timezone text not null default 'UTC',
+  reminder_enabled boolean not null default true,
   is_active boolean not null default true,
   -- Set by the Edge Function when it claims a send for `time_of_day` in the
   -- routine's timezone; prevents double-sends on overlapping cron runs.
@@ -39,6 +40,11 @@ create table if not exists public.daily_routines (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Idempotent for databases where daily_routines was created before the
+-- optional-reminder column existed.
+alter table public.daily_routines
+  add column if not exists reminder_enabled boolean not null default true;
 
 create table if not exists public.push_tokens (
   id uuid primary key default gen_random_uuid(),
@@ -159,7 +165,7 @@ select cron.schedule(
   '* * * * *',
   $$
   select net.http_post(
-    url := 'https://<PROJECT_REF>.supabase.co/functions/v1/daily-routine-notifications',
+    url := 'https://gbjbivvqidaqwuekzanx.supabase.co/functions/v1/daily-routine-notifications',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'x-cron-secret', coalesce(

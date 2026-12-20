@@ -83,7 +83,14 @@ The EAS project is linked (`extra.eas.projectId` + `owner` in `app.json`, `updat
 | preview      | preview      | preview      | Internal/QA distribution + OTA tests  |
 | production   | production   | production   | Store releases                        |
 
-**Runtime behavior — manual checks, prompt to restart.** With `checkAutomatically: "NEVER"`, `src/lib/updates.ts` checks for updates in the background after startup and on every foreground return (15s/45s timeouts, de-duped + 60s cooldown, never throws, no-ops in dev/on web/when disabled), downloads silently, and the root layout shows a manga "UPDATE READY!" modal once the update is pending. Restarting is the user's choice; dismissing applies the update on next cold start. Offline launches are unaffected — the embedded bundle always runs.
+> **One-time native rebuild is required.** OTA only works in a binary built
+> with `expo-updates` and this project's `extra.eas.projectId`. Any APK/AAB
+> installed before that setup (or built without `expo-updates`) can never
+> receive an update — uninstall it and install a fresh `preview` (APK) or
+> `production` (AAB) build once. Every later JS/TS, UI, or logic change ships
+> via `eas update` with no reinstall.
+
+**Runtime behavior — manual checks, prompt to restart.** With `checkAutomatically: "NEVER"`, the root layout calls `checkForOtaUpdate()` ~1500ms after the app is ready (at most once per launch) and `checkForUpdateInBackground()` on every foreground return (15s/45s timeouts, de-duped + 60s cooldown, never throws, no-ops in dev/on web/when disabled). Updates download silently, and the root layout shows a manga "UPDATE READY!" modal once one is pending. Restarting is the user's choice; dismissing applies the update on the next cold start. Nothing ever force-reloads mid-session, and offline launches are unaffected — the embedded bundle always runs.
 
 Setup (already done for the project link; env vars may still be needed):
 
@@ -122,9 +129,28 @@ npx eas-cli@latest update --channel production --environment production --messag
 
 The app checks for updates in the background on launch and on every foreground return (`checkAutomatically: NEVER` in `app.json`, `src/lib/updates.ts`), then shows the “UPDATE READY!” modal — the user chooses when to restart, and offline launches are unaffected.
 
-**What can ship via OTA** (no rebuild): JS/TS logic and bugfixes, screens/UI/text/theme changes, and image assets referenced from JS. The update must match the installed binary's `runtimeVersion` (`appVersion` policy → `version: "1.0.0"` in `app.json`).
+### OTA vs. native rebuild
 
-**What requires a new native build** (`npx eas-cli@latest build --platform android --profile preview`, or `production` for store releases): new/upgraded native modules or Expo SDK upgrades, and any `app.json` change that affects the native shell — app name (`expo.name`), launcher/adaptive/splash icons, permissions, plugins, `scheme`, `android.package` / `ios.bundleIdentifier`, or a `version` bump (new runtime). `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` live in the EAS `preview`/`production` environments (set there, not just in local `.env`, which cloud builds don't upload) — after changing them, re-publish an OTA for JS bundles and rebuild for fresh installs.
+| Change | Ship via OTA (`eas update`) | New native build required |
+| ------ | --------------------------- | ------------------------- |
+| JS/TS logic, bugfixes, screens, text | ✅ | |
+| Theme, colors, styles, manga UI | ✅ | |
+| Images/assets referenced from JS | ✅ | |
+| New/upgraded native module or Expo SDK | | ✅ |
+| Permissions, plugins, `scheme` | | ✅ |
+| Launcher/adaptive/splash icons, app name | | ✅ |
+| `android.package` / `ios.bundleIdentifier` | | ✅ |
+| `version` bump (new `runtimeVersion`) | | ✅ |
+
+The update must match the installed binary's `runtimeVersion` (`appVersion` policy → `version: "1.0.0"` in `app.json`). `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` live in the EAS `preview`/`production` environments (set there, not just in local `.env`, which cloud builds don't upload) — after changing them, re-publish an OTA for JS bundles and rebuild for fresh installs.
+
+> **Android signing-key warning.** Keep the same EAS-managed keystore for every
+> build of an app ID. Installing a build signed with a different key fails
+> in place; the only recovery is uninstalling, which **wipes AsyncStorage** —
+> subjects, study sessions, tasks, routines, the sync outbox, and local
+> notification schedules. Finish/allow a sync first if the data matters.
+
+The `production` channel/branch is created on the first `production` build (or explicitly with `npx eas-cli@latest channel:create production`); the `preview` channel already exists. `eas update` on SDK 58 requires `--environment` in addition to `--channel`.
 
 ## Block 3 — Todos, daily routines & reminders
 

@@ -10,7 +10,7 @@ import { AppState, Platform, Text, View } from 'react-native';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { UpdatePromptModal } from '@/components';
 import { initNotifications } from '@/lib/notifications';
-import { checkForUpdateInBackground, reloadApp } from '@/lib/updates';
+import { checkForOtaUpdate, checkForUpdateInBackground, reloadApp } from '@/lib/updates';
 import { colors, typography } from '@/theme';
 
 // Keep the native splash visible until fonts + the session are resolved.
@@ -67,16 +67,22 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
 
-  // OTA: background check once startup settles, then again whenever the app
-  // returns to the foreground. Fire-and-forget — the helper never throws,
-  // is de-duped/cooldown-guarded, and no-ops in dev/on web/when disabled.
+  // OTA: one delayed check after startup settles (never mid-session), then
+  // again whenever the app returns to the foreground. Fire-and-forget — the
+  // helpers never throw, are de-duped/cooldown-guarded, and no-op in dev/on
+  // web/when disabled. A downloaded update only applies on restart/cold start.
   useEffect(() => {
     if (!ready) return;
-    void checkForUpdateInBackground();
+    const startupTimer = setTimeout(() => {
+      void checkForOtaUpdate();
+    }, 1500);
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void checkForUpdateInBackground();
     });
-    return () => subscription.remove();
+    return () => {
+      clearTimeout(startupTimer);
+      subscription.remove();
+    };
   }, [ready]);
 
   // Block 3: foreground handler + Android channel (no-op on web), and

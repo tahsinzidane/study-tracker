@@ -6,6 +6,8 @@ import { colors, hardShadowSm, noShadow, panelBorder, typography } from '@/theme
 
 type MangaPillProps = {
   label: string;
+  /** Full text announced by screen readers when the visible label is truncated. */
+  accessibilityLabel?: string;
   /** Selected pills invert to a solid ink fill with paper text. */
   selected?: boolean;
   onPress?: () => void;
@@ -23,6 +25,7 @@ type MangaPillProps = {
  */
 export function MangaPill({
   label,
+  accessibilityLabel,
   selected = false,
   onPress,
   onLongPress,
@@ -36,7 +39,7 @@ export function MangaPill({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={onLongPress ? 'Long press to delete' : undefined}
       disabled={!onPress && !onLongPress}
       onPress={onPress}

@@ -39,6 +39,12 @@ export function formatClockTime(timestamp: number): string {
   return `${String(hours12).padStart(2, '0')}:${minutes} ${suffix}`;
 }
 
+/** Truncate a pill label to `limit` chars, adding `…` only when it exceeds `limit`. */
+export function truncateLabel(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  return `${text.slice(0, limit)}…`;
+}
+
 /** Local-day key used to group sessions: `2026-12-14`. */
 export function toDateKey(date: Date = new Date()): string {
   const year = date.getFullYear();

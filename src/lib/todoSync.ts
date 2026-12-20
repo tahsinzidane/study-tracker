@@ -43,6 +43,7 @@ type RemoteRoutine = {
   time_of_day: string;
   timezone: string;
   is_active: boolean;
+  reminder_enabled?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -72,6 +73,7 @@ async function pushRoutine(routine: DailyRoutine, userId: string): Promise<void>
     time_of_day: routine.timeOfDay.length === 5 ? `${routine.timeOfDay}:00` : routine.timeOfDay,
     timezone: routine.timezone,
     is_active: routine.isActive,
+    reminder_enabled: routine.reminder_enabled ?? true,
     created_at: routine.createdAt,
     updated_at: routine.updatedAt,
   });
@@ -155,7 +157,7 @@ export async function syncFromRemote(
       .eq('user_id', userId),
     supabase
       .from('daily_routines')
-      .select('id,title,time_of_day,timezone,is_active,created_at,updated_at')
+      .select('id,title,time_of_day,timezone,reminder_enabled,is_active,created_at,updated_at')
       .eq('user_id', userId),
   ]);
   if (tasksRes.error) throw tasksRes.error;
@@ -235,6 +237,7 @@ function mergeRoutines(
       // Postgres returns `HH:mm:ss` for time columns — normalize to HH:mm.
       timeOfDay: row.time_of_day.slice(0, 5),
       timezone: row.timezone,
+      reminder_enabled: row.reminder_enabled ?? true,
       isActive: row.is_active,
       notificationId: localRow?.notificationId ?? null,
       createdAt: row.created_at,

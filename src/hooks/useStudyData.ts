@@ -14,6 +14,9 @@ import {
   type Subject,
 } from '@/storage';
 
+/** Hard cap on subject names (keeps pills short and avoids paragraph-sized input). */
+export const MAX_SUBJECT_NAME_LENGTH = 20;
+
 export type UseStudyData = {
   loading: boolean;
   subjects: Subject[];
@@ -72,7 +75,7 @@ export function useStudyData(): UseStudyData {
   const addSubject = useCallback(
     async (name: string): Promise<Subject | null> => {
       const trimmed = name.trim();
-      if (!trimmed) return null;
+      if (!trimmed || trimmed.length > MAX_SUBJECT_NAME_LENGTH) return null;
       if (subjects.some((s) => s.name.toLowerCase() === trimmed.toLowerCase())) return null;
       const created: Subject = { id: makeId('subject'), name: trimmed };
       const next = [...subjects, created];

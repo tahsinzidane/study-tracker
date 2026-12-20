@@ -39,7 +39,8 @@ export type UseTodos = {
   addTask: (title: string) => Promise<Task | null>;
   toggleTask: (id: string) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
-  addRoutine: (input: { title: string; timeOfDay: string }) => Promise<DailyRoutine | null>;
+  addRoutine: (input: { title: string; timeOfDay: string; reminder_enabled?: boolean }) => Promise<DailyRoutine | null>;
+  editRoutine: (id: string, input: { title?: string; timeOfDay?: string; reminder_enabled?: boolean }) => Promise<DailyRoutine | null>;
   deleteRoutine: (id: string) => Promise<void>;
 };
 
@@ -207,7 +208,7 @@ export function useTodos(): UseTodos {
   /* -------------------------------- routines ------------------------------- */
 
   const addRoutine = useCallback(
-    async (input: { title: string; timeOfDay: string }): Promise<DailyRoutine | null> => {
+    async (input: { title: string; timeOfDay: string; reminder_enabled?: boolean }): Promise<DailyRoutine | null> => {
       const trimmed = input.title.trim();
       if (!trimmed) return null;
       const now = new Date().toISOString();
@@ -218,6 +219,7 @@ export function useTodos(): UseTodos {
         timezone: getDeviceTimezone(),
         isActive: true,
         notificationId: null,
+        reminder_enabled: input.reminder_enabled ?? true,
         createdAt: now,
         updatedAt: now,
       };
@@ -228,6 +230,7 @@ export function useTodos(): UseTodos {
       if (uid) await registerPushToken(uid, { requestPermission: true });
       const notificationId = await scheduleRoutineNotification(draft, {
         requestPermission: true,
+        reminderEnabled: input.reminder_enabled ?? true,
       });
       setNotificationsBlocked(
         notificationId === null && (await getNotificationPermissionState()) === 'denied',
@@ -260,6 +263,44 @@ export function useTodos(): UseTodos {
     [routines, refreshSyncPending],
   );
 
+  const editRoutine = useCallback(
+    async (id: string, input: { title?: string; timeOfDay?: string; reminder_enabled?: boolean }): Promise<DailyRoutine | null> => {
+      const idx = routines.findIndex((r) => r.id === id);
+      if (idx === -1) return null;
+      const old = routines[idx];
+      const now = new Date().toISOString();
+      const updated: DailyRoutine = {
+        ...old,
+        title: input.title?.trim() ?? old.title,
+        timeOfDay: input.timeOfDay ?? old.timeOfDay,
+        reminder_enabled: input.reminder_enabled ?? old.reminder_enabled,
+        updatedAt: now,
+      };
+      // Cancel old notification
+      await cancelRoutineNotification(old);
+      // Schedule new if reminder enabled (contextual permission prompt when
+      // the edit turns a previously OFF alert back ON).
+      const notificationId = await scheduleRoutineNotification(updated, {
+        requestPermission: updated.reminder_enabled,
+        reminderEnabled: updated.reminder_enabled,
+      });
+      setNotificationsBlocked(
+        notificationId === null && (await getNotificationPermissionState()) === 'denied',
+      );
+      const finalRoutine = { ...updated, notificationId };
+      const next = [...routines];
+      next[idx] = finalRoutine;
+      const sorted = sortRoutines(next);
+      setRoutines(sorted);
+      await saveRoutines(sorted);
+      await queueOp({ kind: 'routine.upsert', id: finalRoutine.id });
+      void refreshSyncPending();
+      if (userIdRef.current) void flushOutbox(userIdRef.current).then(refreshSyncPending);
+      return finalRoutine;
+    },
+    [routines, refreshSyncPending],
+  );
+
   return {
     loading,
     tasks,
@@ -272,6 +313,7 @@ export function useTodos(): UseTodos {
     toggleTask,
     deleteTask,
     addRoutine,
+    editRoutine,
     deleteRoutine,
   };
 }

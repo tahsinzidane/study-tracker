@@ -27,6 +27,8 @@ export type DailyRoutine = {
   timeOfDay: string;
   /** IANA timezone captured when the routine was created (e.g. `Asia/Dhaka`). */
   timezone: string;
+  /** Whether a daily reminder should fire for this routine. */
+  reminder_enabled: boolean;
   isActive: boolean;
   /** Local scheduled-notification identifier (device-local, never synced). */
   notificationId: string | null;
@@ -100,6 +102,7 @@ export async function getRoutines(): Promise<DailyRoutine[]> {
       title: r.title,
       timeOfDay: typeof r.timeOfDay === 'string' ? r.timeOfDay : '09:00',
       timezone: typeof r.timezone === 'string' ? r.timezone : 'UTC',
+      reminder_enabled: typeof r.reminder_enabled === 'boolean' ? r.reminder_enabled : true,
       isActive: r.isActive !== false,
       notificationId: typeof r.notificationId === 'string' ? r.notificationId : null,
       createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date(0).toISOString(),

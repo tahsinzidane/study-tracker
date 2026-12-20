@@ -38,6 +38,7 @@ export type UpdateCheckOutcome =
 
 let inFlight: Promise<UpdateCheckOutcome> | null = null;
 let lastCheckAt = 0;
+let launchChecked = false;
 
 function isUpdatesUsable(): boolean {
   return !__DEV__ && Platform.OS !== 'web' && Updates.isEnabled;
@@ -88,6 +89,21 @@ export function checkForUpdateInBackground(): Promise<UpdateCheckOutcome> {
   })();
 
   return inFlight;
+}
+
+/**
+ * Once-per-launch OTA check — the root layout calls this ~1500ms after the
+ * app is ready. Repeat calls in the same JS launch are ignored; foreground
+ * re-checks use `checkForUpdateInBackground` instead.
+ *
+ * Never forces a reload: a downloaded update is offered via the prompt (or
+ * applies on the next cold start), so an in-progress focus session is safe.
+ */
+export function checkForOtaUpdate(): Promise<UpdateCheckOutcome> {
+  if (!isUpdatesUsable()) return Promise.resolve('skipped');
+  if (launchChecked) return Promise.resolve('cooldown');
+  launchChecked = true;
+  return checkForUpdateInBackground();
 }
 
 /**

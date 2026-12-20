@@ -29,7 +29,8 @@ type PendingDelete =
  * Todos (Block 3) — top tabs: Tasks (today's to-do items, persist until
  * done/deleted) and Routine (recurring daily items with reminders).
  * The add button is a pinned FAB outside the list, so it never scrolls
- * away. Long-press a row to delete (local + Supabase + cancel reminder).
+ * away. Long-press opens Edit / Delete options (local + Supabase + cancel
+ * or reschedule reminder).
  */
 export default function TodosScreen() {
   const {
@@ -44,12 +45,15 @@ export default function TodosScreen() {
     toggleTask,
     deleteTask,
     addRoutine,
+    editRoutine,
     deleteRoutine,
   } = useTodos();
 
   const [tab, setTab] = useState<TodoTab>('tasks');
   const [addOpen, setAddOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
+  const [pendingLongPress, setPendingLongPress] = useState<DailyRoutine | null>(null);
+  const [editTarget, setEditTarget] = useState<DailyRoutine | null>(null);
 
   const confirmDelete = async () => {
     if (!pendingDelete) return;
@@ -58,12 +62,22 @@ export default function TodosScreen() {
     setPendingDelete(null);
   };
 
+  /** The same modal serves "add" and "edit": `editTarget` decides which. */
+  const handleRoutineSubmit = async (input: {
+    title: string;
+    timeOfDay: string;
+    reminder_enabled: boolean;
+  }) => {
+    if (editTarget) await editRoutine(editTarget.id, input);
+    else await addRoutine(input);
+  };
+
   const listHeader = (
     <View>
       <Text style={[typography.caption, { letterSpacing: 1, marginBottom: 10 }]}>
         {tab === 'tasks'
           ? `${remainingCount} LEFT · LONG-PRESS TO DELETE`
-          : `${routines.length} DAILY · LONG-PRESS TO DELETE`}
+          : `${routines.length} DAILY · LONG-PRESS FOR EDIT / DELETE`}
       </Text>
 
       {tab === 'routine' && notificationsBlocked && Platform.OS !== 'web' ? (
@@ -162,7 +176,7 @@ export default function TodosScreen() {
             <RoutineRow
               routine={item}
               highlighted={item.id === nextRoutineId}
-              onDeleteRequest={(routine) => setPendingDelete({ kind: 'routine', item: routine })}
+              onLongPressRequest={(routine) => setPendingLongPress(routine)}
             />
           )}
           ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
@@ -180,9 +194,13 @@ export default function TodosScreen() {
 
       <AddTaskModal visible={addOpen && tab === 'tasks'} onClose={() => setAddOpen(false)} onSubmit={addTask} />
       <AddRoutineModal
-        visible={addOpen && tab === 'routine'}
-        onClose={() => setAddOpen(false)}
-        onSubmit={addRoutine}
+        visible={(addOpen && tab === 'routine') || editTarget !== null}
+        initial={editTarget ?? undefined}
+        onClose={() => {
+          setAddOpen(false);
+          setEditTarget(null);
+        }}
+        onSubmit={handleRoutineSubmit}
       />
 
       {/* Long-press delete confirmation (routine deletes also cancel reminders) */}
@@ -208,6 +226,40 @@ export default function TodosScreen() {
             label="Delete"
             icon="delete-bin-line"
             onPress={confirmDelete}
+          />
+        </View>
+      </MangaModal>
+
+      {/* Long-press routine options: Edit or Delete (Block 3) */}
+      <MangaModal
+        visible={pendingLongPress !== null}
+        title="ROUTINE OPTIONS"
+        onClose={() => setPendingLongPress(null)}>
+        <Text style={[typography.body, { marginTop: 14 }]}>
+          <Text style={typography.button}>{pendingLongPress?.title}</Text>
+          {pendingLongPress ? ` at ${formatTimeOfDay(pendingLongPress.timeOfDay)}` : ''}
+        </Text>
+
+        <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
+          <Button
+            style={{ flex: 1 }}
+            label="Edit"
+            icon="edit-line"
+            onPress={() => {
+              setEditTarget(pendingLongPress);
+              setPendingLongPress(null);
+            }}
+          />
+          <Button
+            style={{ flex: 1 }}
+            label="Delete"
+            icon="delete-bin-line"
+            onPress={() => {
+              if (pendingLongPress) {
+                setPendingDelete({ kind: 'routine', item: pendingLongPress });
+              }
+              setPendingLongPress(null);
+            }}
           />
         </View>
       </MangaModal>

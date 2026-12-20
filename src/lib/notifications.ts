@@ -168,9 +168,10 @@ export function watchPushTokenChanges(
 /** Schedule (or reschedule) the local DAILY reminder for one routine. */
 export async function scheduleRoutineNotification(
   routine: DailyRoutine,
-  options: { requestPermission?: boolean } = {},
+  options: { requestPermission?: boolean; reminderEnabled?: boolean } = {},
 ): Promise<string | null> {
-  if (!isNative || !routine.isActive) return null;
+  const reminderEnabled = options.reminderEnabled ?? routine.reminder_enabled ?? true;
+  if (!isNative || !routine.isActive || !reminderEnabled) return null;
   const parsed = parseTimeOfDay(routine.timeOfDay);
   if (!parsed) return null;
   try {
@@ -232,7 +233,7 @@ export async function reconcileRoutineNotifications(
       if (typeof routineId === 'string') scheduledForRoutine.set(routineId, request.identifier);
     }
 
-    const activeIds = new Set(routines.filter((r) => r.isActive).map((r) => r.id));
+    const activeIds = new Set(routines.filter((r) => r.isActive && r.reminder_enabled !== false).map((r) => r.id));
     for (const [routineId, identifier] of scheduledForRoutine) {
       if (!activeIds.has(routineId)) {
         await Notifications.cancelScheduledNotificationAsync(identifier).catch(() => undefined);
@@ -241,7 +242,7 @@ export async function reconcileRoutineNotifications(
 
     const next: DailyRoutine[] = [];
     for (const routine of routines) {
-      if (!routine.isActive) {
+      if (!routine.isActive || routine.reminder_enabled === false) {
         next.push(routine.notificationId ? { ...routine, notificationId: null } : routine);
         continue;
       }

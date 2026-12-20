@@ -64,7 +64,8 @@
       today has no sessions yet), ProgressBar, session count, and raw percentage.                  
       • Subjects & Focus Timer: Starts with [] subjects (migrates away legacy seeded               
       Study/Math/History/Coding if no sessions exist). Horizontal MangaPill selector + ADD pill    
-      (case-insensitive duplicate check, max 24 chars) + 400ms long-press delete confirmation modal
+      (case-insensitive duplicate check, max 20 chars; pill label shows first 8 chars + ellipsis if  
+      longer, full name kept in data) + 400ms long-press delete confirmation modal
       (blocks deletion if that subject holds running or unsaved elapsed timer seconds; keeps past  
       logged sessions). Timer persists { subjectId, startedAt, accumulatedSec, running } across    
       background/app kill and updates on AppState active.                                          
@@ -84,16 +85,19 @@
       • Tasks (src/components/TaskRow.tsx): Tap toggles isDone; 400ms long-press opens delete modal
       (removes locally + queues Supabase delete).                                                  
       • Routine (src/components/RoutineRow.tsx): Sorted by timeOfDay (HH:mm). Next upcoming active 
-      routine (getNextRoutineId, ticking every 30s and wrapping to tomorrow's first if all today's 
-      are past) gets #FEF08A (colors.highlighter) fill and a NEXT UP badge. Long-press (400ms)     
-      deletes locally, cancels the scheduled local notification, and queues Supabase delete.       
+      routine (getNextRoutineId, ticking every 30s and wrapping to tomorrow's first if all today's   
+      are past) gets #FEF08A (colors.highlighter) fill and a NEXT UP badge. Long-press (400ms) opens 
+      a ROUTINE OPTIONS modal with Edit and Delete: Edit reuses AddRoutineModal (title, time,       
+      reminder_enabled) and syncs via useTodos.editRoutine (cancel + reschedule notification, save  
+      local, queue Supabase upsert); Delete confirms, deletes locally, cancels the scheduled local  
+      notification, and queues Supabase delete. Add flow includes a DAILY REMINDER toggle (on both  native and web; default ON).                                             
       • Hybrid Reminders & Sync: Local-first AsyncStorage (@study/tasks, @study/daily_routines,    
-      @study/sync_outbox, @study/push_token) with an outbox flushed on mutation, mount, NetInfo    
+      @study/sync_outbox, @study/push_token) with an outbox flushed on mutation, mount, NetInfo      
       reconnect, and AppState foreground, plus LWW merge (syncFromRemote). Schedules exact local   
       DAILY notifications on-device (daily-routines Android channel) and reconciles schedules on   
       sync. Server backup via pg_cron (* * * * *) → Edge Function daily-routine-notifications →    
-      Expo Push API (push_tokens). Shows an inline warning banner on the Routine tab when          
-      notification permissions are 'denied'.                                                       
+      Expo Push API (push_tokens), respecting each routine's reminder_enabled flag. Shows an       
+      inline warning banner on the Routine tab when notification permissions are 'denied'.        
   • Lobby & Placeholders / WIP Areas:                                                              
       • lobby.tsx/lobby.tsx): Placeholder ("Study rooms are coming soon") with a disabled Join a   
       room button.                                                                                 

@@ -1,6 +1,6 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Keyboard, Platform, Pressable, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, Switch, Text, View } from 'react-native';
 
 import { Icon } from '@/icons';
 import { formatClockTime } from '@/lib/format';
@@ -14,7 +14,9 @@ import { MangaModal } from './MangaModal';
 type AddRoutineModalProps = {
   visible: boolean;
   onClose: () => void;
-  onSubmit: (input: { title: string; timeOfDay: string }) => Promise<unknown> | unknown;
+  onSubmit: (input: { title: string; timeOfDay: string; reminder_enabled: boolean }) => Promise<unknown> | unknown;
+  /** When set, the modal edits this existing routine (title/time/reminder). */
+  initial?: { title?: string; timeOfDay?: string; reminder_enabled?: boolean };
 };
 
 function nextHourFromNow(): Date {
@@ -29,18 +31,40 @@ function nextHourFromNow(): Date {
  * iOS/Android (prompting happens in the submit handler, not here); a
  * validated `HH:mm` text field on web, where the native picker has no UI.
  */
-export function AddRoutineModal({ visible, onClose, onSubmit }: AddRoutineModalProps) {
+export function AddRoutineModal(props: AddRoutineModalProps) {
+  const { visible, initial } = props;
+  // Remount the form whenever the modal opens for a different routine (or
+  // for "add") so the state initializers re-seed it.
+  const seedKey = visible
+    ? initial
+      ? `edit:${initial.title ?? ''}:${initial.timeOfDay ?? ''}:${initial.reminder_enabled ?? ''}`
+      : 'add'
+    : 'closed';
+  return <AddRoutineForm key={seedKey} {...props} />;
+}
+
+function AddRoutineForm({ visible, onClose, onSubmit, initial }: AddRoutineModalProps) {
   const isWeb = Platform.OS === 'web';
-  const [title, setTitle] = useState('');
-  const [picked, setPicked] = useState<Date>(() => nextHourFromNow());
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [picked, setPicked] = useState<Date>(() => {
+    if (initial?.timeOfDay) {
+      const [h, m] = initial.timeOfDay.split(':').map(Number);
+      const date = new Date();
+      date.setHours(h, m, 0, 0);
+      return date;
+    }
+    return nextHourFromNow();
+  });
   const [showPicker, setShowPicker] = useState(false);
-  const [webTime, setWebTime] = useState('09:00');
+  const [webTime, setWebTime] = useState(initial?.timeOfDay ?? '09:00');
+  const [reminderEnabled, setReminderEnabled] = useState(initial?.reminder_enabled ?? true);
 
   const reset = () => {
     setTitle('');
     setPicked(nextHourFromNow());
     setShowPicker(false);
     setWebTime('09:00');
+    setReminderEnabled(true);
   };
 
   const close = () => {
@@ -54,7 +78,7 @@ export function AddRoutineModal({ visible, onClose, onSubmit }: AddRoutineModalP
 
   const submit = async () => {
     if (!canSubmit) return;
-    await onSubmit({ title: title.trim(), timeOfDay });
+    await onSubmit({ title: title.trim(), timeOfDay, reminder_enabled: reminderEnabled });
     close();
   };
 
@@ -64,7 +88,7 @@ export function AddRoutineModal({ visible, onClose, onSubmit }: AddRoutineModalP
   };
 
   return (
-    <MangaModal visible={visible} title="ADD ROUTINE" onClose={close}>
+    <MangaModal visible={visible} title={initial ? 'EDIT ROUTINE' : 'ADD ROUTINE'} onClose={close}>
       <Input
         containerStyle={{ marginTop: 14 }}
         label="TITLE"
@@ -156,16 +180,43 @@ export function AddRoutineModal({ visible, onClose, onSubmit }: AddRoutineModalP
         </>
       )}
 
+      <Text style={[typography.label, { marginTop: 14, marginBottom: 6 }]}>DAILY REMINDER</Text>
+      <View
+        style={[
+          panelBorder,
+          hardShadowSm,
+          {
+            backgroundColor: colors.panel,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            paddingHorizontal: 12,
+            paddingVertical: 10,
+          },
+        ]}>
+        <Text style={[typography.body, { flex: 1 }]}>Daily reminder?</Text>
+        <Switch
+          value={reminderEnabled}
+          onValueChange={setReminderEnabled}
+          trackColor={{ false: colors.paperPressed, true: colors.ink }}
+          thumbColor={colors.panel}
+          accessibilityLabel="Daily reminder"
+        />
+      </View>
+
       <Text style={[typography.caption, { marginTop: 10 }]}>
-        You&apos;ll get a reminder every day at {isWeb ? webTime : formatClockTime(picked.getTime())}.
+        {reminderEnabled
+          ? `You'll get a reminder every day at ${isWeb ? webTime : formatClockTime(picked.getTime())}.`
+          : 'Reminders are off for this routine — no notification will be scheduled.'}
       </Text>
 
       <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
         <Button style={{ flex: 1 }} label="Cancel" variant="secondary" onPress={close} />
         <Button
           style={{ flex: 1 }}
-          label="Add"
-          icon="add-line"
+          label={initial ? 'Save' : 'Add'}
+          icon={initial ? 'check-line' : 'add-line'}
           disabled={!canSubmit}
           onPress={submit}
         />

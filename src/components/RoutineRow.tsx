@@ -9,21 +9,23 @@ type RoutineRowProps = {
   routine: DailyRoutine;
   /** Next/upcoming item — highlighted with highlighter yellow (Block 3). */
   highlighted: boolean;
-  onDeleteRequest: (routine: DailyRoutine) => void;
+  /** Long-press handler: reports the routine so the screen can show Edit/Delete options. */
+  onLongPressRequest: (routine: DailyRoutine) => void;
 };
 
 /**
  * Routine capsule (Block 3): time chip + title. The next upcoming routine
  * gets the student-highlighter fill (`#FEF08A`) with ink text/border so it
- * reads like a marker swipe on the manga page. Long-press deletes.
+ * reads like a marker swipe on the manga page. Long-press opens the
+ * screen's Edit / Delete options.
  */
-export function RoutineRow({ routine, highlighted, onDeleteRequest }: RoutineRowProps) {
+export function RoutineRow({ routine, highlighted, onLongPressRequest }: RoutineRowProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${routine.title}, ${formatTimeOfDay(routine.timeOfDay)}`}
-      accessibilityHint="Long press to delete"
-      onLongPress={() => onDeleteRequest(routine)}
+      accessibilityHint="Long press for options"
+      onLongPress={() => onLongPressRequest(routine)}
       delayLongPress={400}
       style={({ pressed }) => [
         panelBorder,

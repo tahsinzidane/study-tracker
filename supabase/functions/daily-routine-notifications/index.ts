@@ -23,6 +23,7 @@ type RoutineRow = {
   title: string;
   time_of_day: string; // "HH:mm:ss"
   timezone: string;
+  reminder_enabled: boolean;
   last_notified_date: string | null;
 };
 
@@ -84,8 +85,9 @@ Deno.serve(async (req: Request) => {
 
   const { data: routines, error: routinesError } = await supabase
     .from('daily_routines')
-    .select('id,user_id,title,time_of_day,timezone,last_notified_date')
-    .eq('is_active', true);
+    .select('id,user_id,title,time_of_day,timezone,reminder_enabled,is_active,last_notified_date')
+    .eq('is_active', true)
+    .eq('reminder_enabled', true);
   if (routinesError) {
     return Response.json({ error: routinesError.message }, { status: 500 });
   }
@@ -96,6 +98,7 @@ Deno.serve(async (req: Request) => {
     const zoned = zonedParts(now, routine.timezone);
     if (!zoned) continue;
     if (routine.time_of_day.slice(0, 5) !== zoned.hhmm) continue;
+    if (routine.reminder_enabled !== true) continue;
     if (routine.last_notified_date === zoned.ymd) continue;
     due.push({ routine, hhmm: zoned.hhmm });
   }
@@ -126,7 +129,9 @@ Deno.serve(async (req: Request) => {
       .from('daily_routines')
       .update({ last_notified_date: zoned.ymd })
       .eq('id', routine.id)
-      .neq('last_notified_date', zoned.ymd)
+      // NULL last_notified_date (brand-new routine) must be claimable too —
+      // `.neq` alone would exclude it because SQL NULL <> value is unknown.
+      .or(`last_notified_date.is.null,last_notified_date.neq.${zoned.ymd}`)
       .select('id');
     if (claimError || !claimRows || claimRows.length === 0) continue;
     claimed.push(routine.id);

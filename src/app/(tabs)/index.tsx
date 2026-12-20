@@ -16,9 +16,9 @@ import {
   SessionRow,
   StreakBadge,
 } from '@/components';
-import { useFocusTimer, useStudyData } from '@/hooks';
+import { MAX_SUBJECT_NAME_LENGTH, useFocusTimer, useStudyData } from '@/hooks';
 import { Icon } from '@/icons';
-import { formatDurationLabel, formatGoalLabel, formatHMS } from '@/lib/format';
+import { formatDurationLabel, formatGoalLabel, formatHMS, truncateLabel } from '@/lib/format';
 import type { Subject } from '@/storage';
 import { colors, panelBorder, typography } from '@/theme';
 
@@ -250,7 +250,8 @@ export default function HomeScreen() {
                 {subjects.map((subject) => (
                   <MangaPill
                     key={subject.id}
-                    label={subject.name}
+                    label={truncateLabel(subject.name, 8)}
+                    accessibilityLabel={subject.name}
                     selected={activeSubject?.id === subject.id}
                     onPress={() => selectSubject(subject.id)}
                     onLongPress={() => setPendingDelete(subject)}
@@ -363,7 +364,7 @@ export default function HomeScreen() {
           onChangeText={setSubjectDraft}
           autoCapitalize="words"
           autoCorrect={false}
-          maxLength={24}
+          maxLength={MAX_SUBJECT_NAME_LENGTH}
           returnKeyType="done"
           onSubmitEditing={submitSubject}
         />
