@@ -10,6 +10,7 @@ import {
 } from 'react';
 
 import { supabase } from '@/lib/supabase';
+import { dismissFocusTimerNotification } from '@/lib/notifications';
 
 type AuthResult = { error: string | null };
 
@@ -79,6 +80,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    // Best-effort: don't leave the ongoing focus notification behind after
+    // signing out. The helper catches its own native errors.
+    await dismissFocusTimerNotification();
     await supabase.auth.signOut();
   }, []);
 

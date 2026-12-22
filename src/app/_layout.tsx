@@ -93,9 +93,10 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
 
     const redirect = (notification: Notifications.Notification) => {
       const data = notification.request.content.data as
-        | { routineId?: string; url?: string }
+        | { routineId?: string; url?: string; focusTimer?: boolean }
         | undefined;
       if (data?.routineId) router.push('/(tabs)/todos');
+      else if (data?.focusTimer) router.push({ pathname: '/(tabs)', params: { focus: '1' } });
       else if (typeof data?.url === 'string') router.push(data.url as never);
     };
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {

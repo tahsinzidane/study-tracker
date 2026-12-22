@@ -1,3 +1,4 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -16,7 +17,12 @@ import {
   SessionRow,
   StreakBadge,
 } from '@/components';
-import { MAX_SUBJECT_NAME_LENGTH, useFocusTimer, useStudyData } from '@/hooks';
+import {
+  MAX_SUBJECT_NAME_LENGTH,
+  useFocusNotification,
+  useFocusTimer,
+  useStudyData,
+} from '@/hooks';
 import { Icon } from '@/icons';
 import { formatDurationLabel, formatGoalLabel, formatHMS, truncateLabel } from '@/lib/format';
 import type { Subject } from '@/storage';
@@ -57,6 +63,25 @@ export default function HomeScreen() {
   const activeSubject = subjects.find((s) => s.id === subjectId) ?? subjects[0];
   const canStart = Boolean(activeSubject);
 
+  const { promptOnStart: promptFocusNotification } = useFocusNotification({
+    ready: timerReady && !loading,
+    running: timer.running,
+    elapsedSec: timer.elapsedSec,
+    subjectName: activeSubject?.name ?? null,
+  });
+
+  const params = useLocalSearchParams<{ focus?: string }>();
+  const router = useRouter();
+
+  // Tapping the ongoing timer notification deep-links to Home with focus=1.
+  // Derive overlay visibility from the param instead of setting state in an
+  // effect; closing the overlay consumes the one-shot param.
+  const focusVisible = focusOpen || params.focus === '1';
+  const closeFocusMode = () => {
+    setFocusOpen(false);
+    if (params.focus === '1') router.setParams({ focus: undefined });
+  };
+
   // Live "today" figure: completed sessions + the running session, ticking
   // every second alongside the timer (used by Fullscreen Focus Mode).
   const liveTodaySeconds = todaySeconds + (timer.running ? timer.elapsedSec : 0);
@@ -77,6 +102,13 @@ export default function HomeScreen() {
   const closeAddModal = () => {
     setAddOpen(false);
     setSubjectDraft('');
+  };
+
+  const handleToggle = () => {
+    // Only an explicit Start asks for notification permission; resume already
+    // has it (or stays silently off when denied).
+    if (!timer.running) promptFocusNotification();
+    timer.toggle();
   };
 
   const submitSubject = async () => {
@@ -292,7 +324,7 @@ export default function HomeScreen() {
                 icon={timer.running ? 'pause-line' : 'play-line'}
                 label={timer.running ? 'Pause' : 'Start'}
                 disabled={!canStart}
-                onPress={timer.toggle}
+                onPress={handleToggle}
               />
               <Button
                 style={{ flex: 1 }}
@@ -457,14 +489,14 @@ export default function HomeScreen() {
 
       {/* C. Fullscreen Focus Mode */}
       <FocusModeOverlay
-        visible={focusOpen}
-        onClose={() => setFocusOpen(false)}
+        visible={focusVisible}
+        onClose={closeFocusMode}
         running={timer.running}
         elapsedSec={timer.elapsedSec}
         liveTodaySeconds={liveTodaySeconds}
         subjectName={activeSubject?.name ?? null}
         canStart={canStart}
-        onToggle={timer.toggle}
+        onToggle={handleToggle}
         onFinish={handleFinish}
       />
     </View>

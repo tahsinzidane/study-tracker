@@ -24,31 +24,55 @@ import { getPushToken, savePushToken, type DailyRoutine } from '@/storage';
  */
 
 export const ROUTINE_CHANNEL_ID = 'daily-routines';
+export const FOCUS_TIMER_CHANNEL_ID = 'focus-timer-ongoing';
+export const FOCUS_TIMER_NOTIFICATION_ID = 'focus-timer-ongoing';
 
 const isNative = Platform.OS === 'ios' || Platform.OS === 'android';
 
 let handlerInstalled = false;
+let channelsReady = false;
 
-/** Install the foreground handler + Android channel. Safe to call repeatedly. */
+/** Install the foreground handler + Android channels. Safe to call repeatedly. */
 export async function initNotifications(): Promise<void> {
-  if (!isNative || handlerInstalled) return;
-  handlerInstalled = true;
-  try {
-    Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-      }),
-    });
-  } catch {
-    // Handler API unavailable (e.g. Expo Go web) — defaults still present well.
+  if (!isNative) return;
+  if (!handlerInstalled) {
+    handlerInstalled = true;
+    try {
+      Notifications.setNotificationHandler({
+        handleNotification: async (notification) => {
+          // Ongoing focus updates are silent status refreshes. Keep them in
+          // the notification list without flashing a banner or playing a
+          // sound on every 15-second tick (Android uses the channel's low
+          // importance for this; iOS still needs the handler to allow list).
+          const isFocusTimer =
+            notification.request.content.data?.focusTimer === true;
+          if (isFocusTimer) {
+            return {
+              shouldShowBanner: false,
+              shouldShowList: true,
+              shouldPlaySound: false,
+              shouldSetBadge: false,
+            };
+          }
+          return {
+            shouldShowBanner: true,
+            shouldShowList: true,
+            shouldPlaySound: true,
+            shouldSetBadge: false,
+          };
+        },
+      });
+    } catch {
+      // Handler API unavailable (e.g. Expo Go web) — defaults still present well.
+    }
   }
-  await ensureAndroidChannel();
+  if (!channelsReady) {
+    channelsReady = true;
+    await ensureAndroidChannels();
+  }
 }
 
-async function ensureAndroidChannel(): Promise<void> {
+async function ensureAndroidChannels(): Promise<void> {
   if (Platform.OS !== 'android') return;
   try {
     await Notifications.setNotificationChannelAsync(ROUTINE_CHANNEL_ID, {
@@ -60,6 +84,30 @@ async function ensureAndroidChannel(): Promise<void> {
     });
   } catch {
     // Channel creation is best-effort; a fallback channel is used otherwise.
+  }
+  await ensureFocusTimerChannel();
+}
+
+/**
+ * Low-importance, silent channel for the ongoing focus timer. Channel
+ * settings such as importance are fixed by Android after first creation, so
+ * this dedicated channel keeps timer updates from reusing (or mutating) the
+ * routine reminders channel.
+ */
+async function ensureFocusTimerChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  try {
+    await Notifications.setNotificationChannelAsync(FOCUS_TIMER_CHANNEL_ID, {
+      name: 'Focus timer',
+      description: 'Ongoing study timer while a focus session is running',
+      importance: AndroidImportance.LOW,
+      sound: null,
+      enableVibrate: false,
+      showBadge: false,
+      lightColor: '#0D0D0D',
+    });
+  } catch {
+    // Best-effort; the fallback channel still displays the notification.
   }
 }
 
@@ -88,7 +136,7 @@ async function ensurePermission(request: boolean): Promise<boolean> {
     const existing = await Notifications.getPermissionsAsync();
     if (existing.status === 'granted') return true;
     if (!request) return false;
-    if (Platform.OS === 'android') await ensureAndroidChannel();
+    if (Platform.OS === 'android') await ensureAndroidChannels();
     const asked = await Notifications.requestPermissionsAsync();
     return asked.status === 'granted';
   } catch {
@@ -258,6 +306,132 @@ export async function reconcileRoutineNotifications(
   } catch {
     return routines;
   }
+}
+
+/* ----------------------- Ongoing focus timer ----------------------- */
+
+export type FocusTimerNotificationInput = {
+  /** Displayed subject name; falls back to "Study". */
+  subjectName?: string | null;
+  elapsedSec: number;
+};
+
+/**
+ * All focus-notification writes run through one promise chain so an older
+ * "show" cannot finish after a newer "dismiss" and resurrect the notification
+ * (for example when the user pauses immediately after starting).
+ */
+let focusNotificationQueue: Promise<void> = Promise.resolve();
+
+function enqueueFocusNotificationWrite(task: () => Promise<void>): Promise<void> {
+  const next = focusNotificationQueue.then(task, task).catch(() => undefined);
+  focusNotificationQueue = next;
+  return next;
+}
+
+/** `MM:SS` under an hour, `HH:MM:SS` from one hour onward. */
+export function formatFocusNotificationDuration(totalSec: number): string {
+  const seconds = Math.max(0, Math.floor(totalSec));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const secs = seconds % 60;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return hours > 0
+    ? `${pad(hours)}:${pad(minutes)}:${pad(secs)}`
+    : `${pad(minutes)}:${pad(secs)}`;
+}
+
+/**
+ * Ask for notification permission only from an explicit Start tap. Returns
+ * true when posting is allowed; denied/unavailable states resolve false and
+ * never throw into the timer flow.
+ */
+export async function requestFocusTimerNotificationPermission(): Promise<boolean> {
+  if (!isNative) return false;
+  try {
+    await initNotifications();
+    return await ensurePermission(true);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Show or refresh the single ongoing focus notification while the timer is
+ * running. Uses Android's sticky/ongoing flag and a low-importance silent
+ * channel. Permission-denied/offline/native errors are swallowed so the timer
+ * itself never depends on notifications.
+ *
+ * Note: pause/finish/reset dismiss this notification by default — it is kept
+ * only while `TimerState.running === true`. Re-posting with the same
+ * identifier replaces the existing notification instead of stacking.
+ */
+export function showFocusTimerNotification({
+  subjectName,
+  elapsedSec,
+}: FocusTimerNotificationInput): Promise<void> {
+  return enqueueFocusNotificationWrite(async () => {
+    if (!isNative) return;
+    try {
+      await initNotifications();
+      if (!(await ensurePermission(false))) return;
+
+      const duration = formatFocusNotificationDuration(elapsedSec);
+      const subject = subjectName?.trim() || 'Study';
+      const content: Notifications.NotificationContentInput = {
+        title: `Focusing on ${subject}`,
+        body: duration,
+        data: { focusTimer: true, url: '/(tabs)' },
+        sound: false,
+        // Android-only sticky/non-dismissible-while-running properties.
+        sticky: true,
+        autoDismiss: false,
+        color: '#0D0D0D',
+        priority: Notifications.AndroidNotificationPriority.LOW,
+      };
+
+      if (Platform.OS === 'android') {
+        await Notifications.scheduleNotificationAsync({
+          identifier: FOCUS_TIMER_NOTIFICATION_ID,
+          content,
+          // A channel-only trigger presents immediately on the dedicated
+          // channel (unlike `null`, which uses the fallback/default channel).
+          trigger: { channelId: FOCUS_TIMER_CHANNEL_ID },
+        });
+        return;
+      }
+
+      // iOS ignores sticky/autoDismiss. Replace the delivered copy so repeated
+      // refreshes do not accumulate entries in Notification Center.
+      await Notifications.dismissNotificationAsync(FOCUS_TIMER_NOTIFICATION_ID).catch(
+        () => undefined,
+      );
+      await Notifications.scheduleNotificationAsync({
+        identifier: FOCUS_TIMER_NOTIFICATION_ID,
+        content,
+        trigger: null,
+      });
+    } catch {
+      // Permission revoked, native module unavailable, etc. — timer keeps going.
+    }
+  });
+}
+
+/** Remove the ongoing focus notification (stop/pause/finish/reset/sign-out). */
+export function dismissFocusTimerNotification(): Promise<void> {
+  return enqueueFocusNotificationWrite(async () => {
+    if (!isNative) return;
+    try {
+      await Notifications.cancelScheduledNotificationAsync(FOCUS_TIMER_NOTIFICATION_ID).catch(
+        () => undefined,
+      );
+      await Notifications.dismissNotificationAsync(FOCUS_TIMER_NOTIFICATION_ID).catch(
+        () => undefined,
+      );
+    } catch {
+      // Already gone or notifications unavailable — nothing left to do.
+    }
+  });
 }
 
 function formatBodyTime(timeOfDay: string): string {
